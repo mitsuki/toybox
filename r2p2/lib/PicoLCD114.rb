@@ -1,96 +1,102 @@
 
-require 'gpio'
-require 'spi'
+require 'ST7789'
+require 'RGB565'
 require 'pwm'
 
 class PicoLCD114
     WIDTH   = 240
     HEIGHT  = 135
+    LEFT    = 40
+    TOP     = 53
 
-    DC = 8
-    CS = 9
-    SCK = 10
-    MOSI = 11
-    RST = 12
-    BL = 13
+    attr_reader :ctl, :setting
 
-    GREEN = 0x001F
-    RED   = 0x07E0
-    BLUE  = 0xF800
-    WHITE = 0xFFFF
-
-    def dc(v) = @dc.write(v)
-    def cs(v) = @cs.write(v)
-    def rst(v) = @rst.write(v)
-
-    def write_cmd(cmd)
-        cs(1) ; dc(0) ; cs(0)
-        @spi.write(cmd)
-        cs(1)
+    def initialize(s = {
+            dc: 8, cs: 9, rs: 12, bl: 13,
+            clk: 10, oi: 11, io: 0,
+            su: :RP2040_SPI1, sf: 10_000_000, sm: 0, s1: 1
+        })
+        @ctl = ST7789.new(s)
+        @bl = PWM.new(s[:bl])
+        @setting = s
+        @btn_u = GPIO.new(2,  GPIO::IN)
+        @btn_d = GPIO.new(18, GPIO::IN)
+        @btn_l = GPIO.new(16, GPIO::IN)
+        @btn_r = GPIO.new(20, GPIO::IN)
+        @btn_c = GPIO.new(3,  GPIO::IN)
+        @btn_a = GPIO.new(15, GPIO::IN)
+        @btn_b = GPIO.new(17, GPIO::IN)
     end
 
-    def write_data(dat, count = 1)
-        cs(1) ; dc(1) ; cs(0)
-        count.times do @spi.write(dat) end
-        cs(1)
+    def set_backlight(duty, freq)
+        @bl.duty(duty)         # unit: %
+        @bl.frequency(freq)    # unit: Hz
+        self
     end
 
-    def initialize(duty = 50, freq = 1000)
-        @dc = GPIO.new(DC,  GPIO::OUT)
-        @cs = GPIO.new(CS,  GPIO::OUT)
-        @rst = GPIO.new(RST, GPIO::OUT)
-
-        rst(1) ; rst(0) ; rst(1)
-
-        @spi = SPI.new(
-            unit: :RP2040_SPI1,
-            frequency: 10_000_000,
-            sck_pin: SCK,
-            cipo_pin: 0,
-            copi_pin: MOSI,
-            cs_pin: CS,
-            mode: 0,
-            first_bit: 1)
-
-        cs(1) ; dc(1)
-
-        @pwm = PWM.new(BL)
-        @pwm.duty(duty)
-        @pwm.frequency(freq)
-
-        write_cmd(0x36)     # Memory Data Access Control
-        write_data(0x70)
-        write_cmd(0x3A)     # Interface Pixel Format (16bit/pixel)
-        write_data(0x05) 
-        write_cmd(0xB2)     # Porch Setting
-        write_data([0x0C, 0x0C, 0x00, 0x33, 0x33])
-        write_cmd(0xB7)     # Gate Control
-        write_data(0x35)
-        write_cmd(0xBB)     # VCOM Setting
-        write_data(0x19)
-        write_cmd(0xC0)     # LCM Control
-        write_data(0x2C)
-        write_cmd(0xC2)     # VDV and VRH Command Enable
-        write_data([0x01, 0xFF])
-        write_cmd(0xC3)     # VRHS
-        write_data(0x12) 
-        write_cmd(0xC4)     # VDV Set
-        write_data(0x20)
-        write_cmd(0xC6)     # Frame Rate Control in Normal Mode
-        write_data(0x0F)
-        write_cmd(0xD0)     # Power Control 1
-        write_data([0xA4, 0xA1])
-        write_cmd(0x21)     # Display Inversion On 
-        write_cmd(0x11)     # Sleep Out
-        write_cmd(0x29)     # Display On
+    def start(duty = 50, freq = 1000)
+        @ctl.reset
+        set_backlight(duty, freq)
+        @ctl.write(0x36, 0x70)  # Memory Data Access Control
+        @ctl.write(0x3A, 0x05)  # Interface Pixel Format - 16bit/pixel
+        @ctl.write(0xBB, 0x19)  # VCOM Setting
+        @ctl.write(0xC3, 0x12)  # VRH Set
+        @ctl.write(0x21)        # Display Inversion On
+        @ctl.write(0x11)        # Sleep Out
+        self
     end
 
-    def show(dat, count = 1)
-        write_cmd(0x2A)     # Column Address Set
-        write_data([0x00, 0x28, 0x01, 0x17])
-        write_cmd(0x2B)     # Row Address Set
-        write_data([0x00, 0x35, 0x00, 0xBB])
-        write_cmd(0x2C)     # Memory Write
-        write_data(dat, count)
+    def show(sw = true)
+        if sw
+            @ctl.write(0x29)    # Display On
+        else
+            @ctl.write(0x28)    # Display Off
+        end
+        self
     end
+
+    def address(p1, p2)
+        [p1.H, p1.L, p2.H, p2.L]
+    end
+
+    def bitblt(x, y, width, height, dat = nil, count = 1)
+        x1 = x + LEFT
+        x2 = x1 + width - 1
+        if block_given?
+            (0 ... height).each do |r|
+                y1 = y + TOP + r
+                y2 = y1
+                # Column Address Set
+                @ctl.write(0x2A, address(x1, x2))
+                # Row Address Set
+                @ctl.write(0x2B, address(y1, y2))
+                # Memory Write
+                buf = yield(r)
+                @ctl.write(0x2C, buf.to_s)
+            end
+        else
+            y1 = y + TOP
+            y2 = y1 + height - 1
+            # Column Address Set
+            @ctl.write(0x2A, address(x1, x2))
+            # Row Address Set
+            @ctl.write(0x2B, address(y1, y2))
+            # Memory Write
+            buf = dat ? dat.to_s : nil
+            @ctl.write(0x2C, buf, count)
+        end
+        self
+    end
+
+    def clear(color = Framebuf::WHITE)
+        bitblt(0, 0, WIDTH, HEIGHT, Framebuf.new(WIDTH, 1, color), HEIGHT)
+        self
+    end
+
+    def set_pixel(x, y, color)
+        bitblt(x, y, 1, 1, Framebuf.new(1, 1, color))
+        self
+    end
+
 end
+
