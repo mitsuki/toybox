@@ -38,6 +38,31 @@ class Framebuf # RGB565 type
         self
     end
 
+    def set_rect(x1, y1, x2, y2, color)
+        if x1 != x2
+            (x1..x2).each do |x|
+                set_pixel(x, y1, color)
+                set_pixel(x, y2, color)
+            end
+        end
+        if y1 != y2
+            (y1..y2).each do |y|
+                set_pixel(x1, y, color)
+                set_pixel(x2, y, color)
+            end
+        end
+        self
+    end
+
+    def set_rect_fill(x1, y1, x2, y2, color)
+        (y1..y2).each do |y|
+            (x1..x2).each do |x|
+                set_pixel(x, y, color)
+            end
+        end
+        self
+    end
+
     def fill(color)
         @size.times do |x| set(x, color) end
         self
