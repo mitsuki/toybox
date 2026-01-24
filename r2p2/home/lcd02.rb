@@ -1,15 +1,30 @@
 
-require 'PicoLCD114'
+
+if ARGV.size != 1
+    puts "Usage: ./lcd02.rb [LCD type]"
+    puts "  LCD type 1: PicoLCD114"
+    puts "           2: PicoResTouchLCD28"
+    raise "Invalid option."
+end
+
+case ARGV[0]
+when "1"
+    require 'PicoLCD114'
+when "2"
+    require 'PicoResTouchLCD28'
+else
+    raise "Invalid LCD type."
+end
 require 'terminus'
 
-lcd = PicoLCD114.new.start.clear.show
+lcd = Display.new.start.clear.show
 
-txt = "Displayed on PicoLCD114"
+txt = "Displayed on #{Display::NAME}"
 t = Terminus._8x16(txt)
 x = 0
 y = 0
-width = PicoLCD114::WIDTH
-height = PicoLCD114::HEIGHT
+width = Display::WIDTH
+height = Display::HEIGHT
 fore_color = Framebuf::BLACK
 back_color = Framebuf::WHITE
 cur_x = x

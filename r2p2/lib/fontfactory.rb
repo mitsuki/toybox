@@ -18,6 +18,20 @@ class FontFactory
         b.set_rect_fill(weight        , height - weight        , width - 1 - weight, height - 1         , color) if dd > 0
         b
     end
+    def seg7_num(n)
+        case n
+        when 0 ; seg7(1,1,1,0,1,1,1)
+        when 1 ; seg7(0,0,1,0,0,1,0)
+        when 2 ; seg7(1,0,1,1,1,0,1)
+        when 3 ; seg7(1,0,1,1,0,1,1)
+        when 4 ; seg7(0,1,1,1,0,1,0)
+        when 5 ; seg7(1,1,0,1,0,1,1)
+        when 6 ; seg7(1,1,0,1,1,1,1)
+        when 7 ; seg7(1,1,1,0,0,1,0)
+        when 8 ; seg7(1,1,1,1,1,1,1)
+        when 9 ; seg7(1,1,1,1,0,1,1)
+        end
+    end
     def colon(width = @width, height = @height, weight = @weight, color = @color)
         b = Framebuf.new(width, height)
         b.set_rect_fill(width/2 - weight/2, height/4   - weight/2, width/2 + weight/2 - 1, height/4    + weight/2 - 1, color)

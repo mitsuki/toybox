@@ -53,6 +53,10 @@ class ST7789
         dat
     end
     
+    def address(p1, p2)
+        [p1.H, p1.L, p2.H, p2.L]
+    end
+
 end
 
 

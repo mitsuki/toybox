@@ -1,9 +1,11 @@
 
 require 'ST7789'
 require 'RGB565'
+require 'display'
 require 'pwm'
 
-class PicoLCD114
+class Display
+    NAME    = "PicoLCD114"
     WIDTH   = 240
     HEIGHT  = 135
     LEFT    = 40
@@ -55,46 +57,18 @@ class PicoLCD114
         self
     end
 
-    def address(p1, p2)
-        [p1.H, p1.L, p2.H, p2.L]
-    end
-
     def bitblt(x, y, width, height, dat = nil, count = 1)
         x1 = x + LEFT
         x2 = x1 + width - 1
-        if block_given?
-            (0 ... height).each do |r|
-                y1 = y + TOP + r
-                y2 = y1
-                # Column Address Set
-                @ctl.write(0x2A, address(x1, x2))
-                # Row Address Set
-                @ctl.write(0x2B, address(y1, y2))
-                # Memory Write
-                buf = yield(r)
-                @ctl.write(0x2C, buf.to_s)
-            end
-        else
-            y1 = y + TOP
-            y2 = y1 + height - 1
-            # Column Address Set
-            @ctl.write(0x2A, address(x1, x2))
-            # Row Address Set
-            @ctl.write(0x2B, address(y1, y2))
-            # Memory Write
-            buf = dat ? dat.to_s : nil
-            @ctl.write(0x2C, buf, count)
-        end
-        self
-    end
-
-    def clear(color = Framebuf::WHITE)
-        bitblt(0, 0, WIDTH, HEIGHT, Framebuf.new(WIDTH, 1, color), HEIGHT)
-        self
-    end
-
-    def set_pixel(x, y, color)
-        bitblt(x, y, 1, 1, Framebuf.new(1, 1, color))
+        y1 = y + TOP
+        y2 = y1 + height - 1
+        # Column Address Set
+        @ctl.write(0x2A, @ctl.address(x1, x2))
+        # Row Address Set
+        @ctl.write(0x2B, @ctl.address(y1, y2))
+        # Memory Write
+        buf = dat ? dat.to_s : nil
+        @ctl.write(0x2C, buf, count)
         self
     end
 
